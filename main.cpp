@@ -456,11 +456,13 @@ private:
     };
 
     const std::vector<Vertex> vertices = {
-        { { 0.0f,0.5f},{1.0f,0.0f,0.0f}},
+        { { 0.5f,0.5f},{1.0f,0.0f,0.0f}},
         { { 0.5f,-0.5f},{0.0f,1.0f,0.0f}},
         { { -0.5f,-0.5f},{0.0f,0.0f,1.0f}},
+        { { -0.5f,0.5f},{1.0f,1.0f,1.0f}},
     };
 
+    const std::vector<uint32_t> indices = {1,2,3,1,3,0};
 
     std::pair<vk::raii::Buffer, vk::raii::DeviceMemory> CreateBuffer(vk::DeviceSize size, vk::BufferUsageFlags usage,vk::MemoryPropertyFlags properties) {
         vk::BufferCreateInfo bufferCreateInfo{
@@ -702,9 +704,10 @@ private:
         cmdBuff.beginRendering(renderingInfo);
         cmdBuff.bindPipeline(vk::PipelineBindPoint::eGraphics ,pipeline);
         cmdBuff.bindVertexBuffers2(0,*vertexBuffer,{0});
+        cmdBuff.bindIndexBuffer(*indexBuffer,0,vk::IndexType::eUint32);
         cmdBuff.setViewport(0,vk::Viewport( 0.0f,0.0f,static_cast<float>(extents.width),static_cast<float>(extents.height)));
         cmdBuff.setScissor(0,vk::Rect2D(vk::Offset2D(0, 0), extents));
-        cmdBuff.draw(3,1,0,0);
+        cmdBuff.drawIndexed( indices.size(),1,0,0,0);
         cmdBuff.endRendering();
 
         TransitionImageLayout(imageIndex,vk::ImageLayout::eColorAttachmentOptimal,vk::ImageLayout::ePresentSrcKHR,
@@ -790,6 +793,24 @@ private:
 
     vk::raii::Buffer vertexBuffer = nullptr;
     vk::raii::DeviceMemory vertexBufferMemory = nullptr;
+    vk::raii::Buffer indexBuffer = nullptr;
+    vk::raii::DeviceMemory indexBufferMemory = nullptr;
+
+    void CreateIndexBuffer() {
+        vk::DeviceSize bufferSize = sizeof(indices[0]) * indices.size();
+        auto [stagingBuff, stagingMemory] = CreateBuffer( bufferSize,vk::BufferUsageFlagBits::eTransferSrc,
+           vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
+
+
+        void *data = stagingMemory.mapMemory(0,bufferSize);
+        memcpy(data,indices.data(),bufferSize);
+        stagingMemory.unmapMemory();
+
+        std::tie( indexBuffer, indexBufferMemory) = CreateBuffer( bufferSize,
+            vk::BufferUsageFlagBits::eTransferDst| vk::BufferUsageFlagBits::eIndexBuffer, vk::MemoryPropertyFlagBits::eDeviceLocal);
+
+        CopyBuffer(stagingBuff,indexBuffer,bufferSize);
+    }
 
 
     void CreateVertexBuffer() {
@@ -851,6 +872,7 @@ private:
         CreateGraphicsPipeline();
         CreateCommandPool();
         CreateVertexBuffer();
+        CreateIndexBuffer();
         CreateCommandBuffers();
         CreateSyncObjects();
 
