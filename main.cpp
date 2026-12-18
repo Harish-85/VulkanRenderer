@@ -474,7 +474,7 @@ private:
 
         auto memoryType = findMemoryType( memRequirements.memoryTypeBits,properties);
         vk::MemoryAllocateInfo memAllocInfo{
-            .allocationSize = size,
+            .allocationSize = memRequirements.size,
             .memoryTypeIndex = memoryType,
         };
 
@@ -790,18 +790,45 @@ private:
 
     vk::raii::Buffer vertexBuffer = nullptr;
     vk::raii::DeviceMemory vertexBufferMemory = nullptr;
+
+
     void CreateVertexBuffer() {
         vk::DeviceSize bufferSize = sizeof(vertices[0]) * vertices.size();
-         auto [vertexBuff, memory] = CreateBuffer( bufferSize,vk::BufferUsageFlagBits::eVertexBuffer,
+         auto [stagingBuff, stagingMemory] = CreateBuffer( bufferSize,vk::BufferUsageFlagBits::eTransferSrc,
             vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent);
 
 
-        void *data = memory.mapMemory(0,bufferSize);
+        void *data = stagingMemory.mapMemory(0,bufferSize);
         memcpy(data,vertices.data(),bufferSize);
-        memory.unmapMemory();
+        stagingMemory.unmapMemory();
 
-        vertexBuffer = std::move(vertexBuff);
-        vertexBufferMemory = std::move(memory);
+        std::tie( vertexBuffer, vertexBufferMemory) = CreateBuffer( bufferSize,
+            vk::BufferUsageFlagBits::eTransferDst| vk::BufferUsageFlagBits::eVertexBuffer, vk::MemoryPropertyFlagBits::eDeviceLocal);
+
+        CopyBuffer(stagingBuff,vertexBuffer,bufferSize);
+    }
+
+    void CopyBuffer(const vk::raii::Buffer & stagingBuff, const vk::raii::Buffer & targetBuff, uint64_t size) {
+        vk::CommandBufferAllocateInfo cmdBuffAllocInfo{
+            .commandPool = commandPool,
+            .level = vk::CommandBufferLevel::ePrimary,
+            .commandBufferCount = 1,
+        };
+        vk::raii::CommandBuffer copyCommandBuffer = std::move  (logicalDevice.allocateCommandBuffers(cmdBuffAllocInfo).front());
+        copyCommandBuffer.begin({
+            .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit
+        });
+
+        copyCommandBuffer.copyBuffer(*stagingBuff,*targetBuff,vk::BufferCopy(0,0,size));
+
+        copyCommandBuffer.end();
+
+        graphicsQueue.submit(vk::SubmitInfo{
+            .commandBufferCount = 1,
+            .pCommandBuffers = &*copyCommandBuffer,
+
+        },nullptr);
+        graphicsQueue.waitIdle();
     }
 
     uint32_t findMemoryType(uint32_t typeFilter, vk::MemoryPropertyFlags properties) {
