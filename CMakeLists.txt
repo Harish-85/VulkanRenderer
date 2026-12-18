@@ -5,9 +5,11 @@ set(CMAKE_CXX_STANDARD 23)
 
 find_package(Vulkan REQUIRED)
 find_package(glfw3 REQUIRED)
+find_package(glm REQUIRED)
 
 add_executable(VulkanRenderer main.cpp)
-target_link_libraries( VulkanRenderer PRIVATE Vulkan::Vulkan glfw)
+target_link_libraries( VulkanRenderer PRIVATE Vulkan::Vulkan glfw glm)
+
 
 
 message("test2")
